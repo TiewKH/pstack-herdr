@@ -97,6 +97,8 @@ These workflows delegate through the dispatcher:
 
 Figure-it-out reaches Herdr through poteto-mode and the playbook it designs, and Architect through Arena. Why and Reflect start no worker. `tests/herdr-runtime.test.mjs` fails when a skill that mentions spawning, subagents, workers, or fan-out neither points at `herdr-tools.md` nor has a `noHerdrPointer` reason in the test, when such a reason goes stale, and when a skill or playbook grows its own Herdr branch.
 
+A Pi coordinator does not use the dispatcher. Inside the Herdr app, upstream's Pi extension runs each Pi agent as its own `hc` terminal when the Pi sheet has a `pi agent host: hc` line, with Pi's models and no `routes.yaml`; see [Agent hosts](docs/reference.md#agent-hosts).
+
 Panels such as arena runners and interrogate reviewers take their models from the role's profile pool, not from `pstack-models.md`. Dispatch one worker per seat with no `--model`, and `spread` spreads the seats across the pool.
 
 ## Workflow safety

@@ -17,6 +17,8 @@ Herdr comes in two forms, and the dispatcher picks one from the environment. The
 
 A TUI pane opened inside an app terminal carries both variables; the TUI wins there because it is the inner runtime.
 
+The dispatcher is for Claude Code and Codex coordinators. A Pi coordinator whose sheet has a `pi agent host: hc` line keeps its own `agent` tool in the Herdr app: the Pi extension already runs each child as an `hc` terminal, as [`pi-tools.md`](pi-tools.md) describes, so this mapping does not apply to it.
+
 In the Herdr app:
 
 - A worker is an `hc` terminal named `--name`, started with its brief as the CLI's launch prompt, so there is no readiness race and no retyping. Codex workers start with `--no-daemon`, as herdr-core requires.

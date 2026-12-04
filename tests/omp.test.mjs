@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import pstack from "../plugins/pstack/omp/index.mjs";
 import { RUNTIMES, validateOmpPackage } from "../tools/runtimes.mjs";
 import { mappingCoverage } from "./mapping-coverage.mjs";
-import { sheetCases, writeSheet } from "./session-hook-sheets.mjs";
+import { sheetCasesFor, writeSheet } from "./session-hook-sheets.mjs";
 
 mappingCoverage(RUNTIMES.find((r) => r.name === "OMP"), [
   ["AskUserQuestion", "`AskUserQuestion`"],
@@ -58,13 +58,15 @@ describe("OMP marketplace plugin", () => {
     const main = before(event, { agent: { kind: "main" } });
     expect(main.systemPrompt[0]).toBe("existing instructions");
     expect(main.systemPrompt[1]).toContain(readFileSync(join(plugin, "hooks/session-start-context.md"), "utf8"));
-    expect(main.systemPrompt[1]).toContain(join(plugin, "skills/poteto-mode/references/omp-tools.md"));
-    expect(main.systemPrompt[1]).toContain(join(plugin, "skills/poteto-mode/SKILL.md"));
-    expect(main.systemPrompt[1]).toContain(join(plugin, "skills/<name>/SKILL.md"));
-    expect(main.systemPrompt[1]).toContain("Do not resolve these names through a bare skill name");
+    const url = "A pstack skill's URL is skill://pstack/<name> when OMP's skill list names pstack/<name>, and skill://<name> otherwise";
+    expect(main.systemPrompt[1]).toContain(url);
+    expect(main.systemPrompt[1]).toContain("read skill://poteto-mode/references/omp-tools.md, or skill://pstack/poteto-mode/references/omp-tools.md when the list names pstack/poteto-mode");
+    expect(main.systemPrompt[1]).toContain("read skill://poteto-mode for pstack:poteto-mode, or skill://pstack/poteto-mode when the list names pstack/poteto-mode");
+    expect(main.systemPrompt[1]).not.toContain(plugin);
     expect(before(main, { agent: { kind: "main" } })).toBeUndefined();
     const child = before(event, { agent: { kind: "sub" } });
     expect(child.systemPrompt[1]).toContain("OMP tool and model mappings");
+    expect(child.systemPrompt[1]).toContain(url);
     expect(child.systemPrompt[1]).not.toContain("<EXTREMELY_IMPORTANT>");
     expect(event.systemPrompt).toEqual(["existing instructions"]);
   });
@@ -84,7 +86,7 @@ describe("OMP marketplace plugin", () => {
         return JSON.parse(result.stdout);
       };
       expect(run().main.systemPrompt[1]).toContain("<EXTREMELY_IMPORTANT>");
-      for (const { sheet: contents, off } of sheetCases) {
+      for (const { sheet: contents, off } of sheetCasesFor("OMP", "plugins/pstack/omp/index.mjs", "tests/omp.test.mjs")) {
         rmSync(sheet, { recursive: true, force: true });
         writeSheet(sheet, contents);
         const result = run();
@@ -104,7 +106,7 @@ describe("OMP marketplace plugin", () => {
 });
 
 describe("omp-tools.md", () => {
-  test("the verification and mode skills write to and look in OMP's native skill folders", () => {
+  test("the verification, mode, and reflect skills write to and look in OMP's native skill folders", () => {
     const mapping = readFileSync(join(plugin, "skills/poteto-mode/references/omp-tools.md"), "utf8");
     const rows = mapping.split("\n");
     const want = {
@@ -113,6 +115,13 @@ describe("omp-tools.md", () => {
       "maintain-verification-skill": ["under `.omp/skills/` first"],
       "create-formal-verification-skill": ["to `.omp/skills/<area>/`"],
       "maintain-formal-verification-skill": ["under `.omp/skills/` first"],
+      reflect: [
+        "`.omp/skills/<skill>/`",
+        "`~/.omp/agent/skills/`",
+        "`~/.omp/profiles/$OMP_PROFILE/agent/skills/`",
+        "`skills.enableClaudeUser`",
+        "never edit the installed plugin",
+      ],
     };
     const missing = Object.entries(want).flatMap(([skill, phrases]) => {
       const row = rows.find((line) => line.startsWith(`| \`${skill}\` |`)) ?? "";
@@ -120,6 +129,16 @@ describe("omp-tools.md", () => {
     });
     expect(missing).toEqual([]);
     expect(mapping).toContain("look under `.omp/skills/verify/` first");
+  });
+
+  test("skills and poteto-mode's agent kickoff resolve through skill:// URLs", () => {
+    const mapping = readFileSync(join(plugin, "skills/poteto-mode/references/omp-tools.md"), "utf8");
+    expect(mapping).toContain("| Invoke the `Skill` tool | Read the skill's URL: `skill://pstack/<name>` when OMP lists `pstack/<name>`, else `skill://<name>` |");
+    expect(mapping).toContain("`Read skill://poteto-mode/worker.md before anything else.`, or `Read skill://pstack/poteto-mode/worker.md before anything else.` when the list names `pstack/poteto-mode`");
+    expect(mapping).toContain("OMP rejects `..` inside a `skill://` URL");
+    expect(mapping).toContain('`node "$(realpath skill://poteto-mode)/scripts/check-playbooks.mjs"`');
+    expect(mapping).toContain("pstack's own skill invocations then read `skill://pstack/<skill>`");
+    expect(mapping).not.toContain("installed plugin path");
   });
 });
 
