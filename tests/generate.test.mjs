@@ -78,6 +78,13 @@ describe("locators", () => {
     expect(spanned(fenceUnder("Write the override sheet", "markdown"), unclosed)).toBeNull();
   });
 
+  test("fenceUnder ignores headings and fences quoted inside examples", () => {
+    const doc = ["~~~~", "### 2. Write the override sheet", "```markdown", "quoted", "```", "~~~~",
+      "### 3. Write the override sheet", "````text", "### Later step", "````", "#### Template",
+      "```markdown", "owned", "```"];
+    expect(spanned(fenceUnder("Write the override sheet", "markdown"), doc)).toEqual(["owned"]);
+  });
+
   test("tableRows spans the consecutive rows with the prefix after the separator", () => {
     const doc = lines("| Subagent | Default model |\n| --- | --- |\n| Reviewer A | x |\n| Reviewer B | y |\n\ntext");
     expect(spanned(tableRows("| Subagent | Default model |", "| Reviewer "), doc)).toEqual([
@@ -119,9 +126,37 @@ describe("regions", () => {
     );
   });
 
+  test("a missing override-sheet fence leaves the next step's example alone", () => {
+    const file = "plugins/pstack/skills/setup-pstack/SKILL.md";
+    const text = ["## Models", "", "## Steps", "", "### 6. Write the override sheet", "### 7. Wire it in",
+      "", "```markdown", "example to keep", "```", ""].join("\n");
+    expect(() => applyRegions(file, text, models)).toThrow(/no anchor for the .*sheet/);
+    expect(applyRegions(file, text, models, { strict: false })).toContain("example to keep");
+  });
+
   test("applyRegions leaves a file the generator does not own untouched", () => {
     const text = "# other\n\n## Models\n\nprose\n";
     expect(applyRegions("plugins/pstack/skills/other/SKILL.md", text, models)).toBe(text);
+  });
+
+  test("setup-pstack override sheet scopes PSTACK_SESSION_HOOK=off to the runtimes that honor it", () => {
+    const file = "plugins/pstack/skills/setup-pstack/SKILL.md";
+    const stamped = applyRegions(file, readFileSync(join(repoRoot, file), "utf8"), models);
+    const sheet = spanned(fenceUnder("Write the override sheet", "markdown"), lines(stamped))?.join("\n") ?? "";
+    expect(sheet).not.toContain("leaves it on unless the environment sets `PSTACK_SESSION_HOOK=off`");
+    expect(sheet).toContain("`session hook: off` stops the supported runtime's pstack routing hook from injecting the poteto-mode mandate; any other value, or no line, leaves it on.");
+    expect(sheet).toContain("Setting `PSTACK_SESSION_HOOK=off` in the environment also keeps the hook off on Claude Code, and on Codex, GitHub Copilot, Muse, and Antigravity when the runtime passes the variable to its hooks;");
+    expect(sheet).toContain("MiniMax Code passes its hooks a fixed set of variables, and the OMP, OpenCode, and Pi plugins read only the sheet.");
+  });
+
+  test("setup-pstack steps 4 and 8 scope the PSTACK_SESSION_HOOK claim to the runtimes that honor it", () => {
+    const text = readFileSync(join(repoRoot, "plugins/pstack/skills/setup-pstack/SKILL.md"), "utf8");
+    const step8 = text.slice(text.indexOf("### 8. Confirm"), text.indexOf("### 9."));
+    expect(step8).not.toContain("When `PSTACK_SESSION_HOOK` is `off` in the environment, say");
+    expect(step8).toContain("on Claude Code, or on Codex, GitHub Copilot, Muse, or Antigravity when the runtime passes the variable to its hooks, say that it keeps the hook off over the sheet.");
+    expect(step8).toContain("MiniMax Code passes its hooks a fixed set of variables, and the OMP, OpenCode, and Pi plugins read only the sheet, so do not report it there.");
+    expect(text).not.toContain("An environment that sets `PSTACK_SESSION_HOOK=off` keeps the hook off whatever the sheet says.");
+    expect(text).toContain("On Claude Code, and on Codex, GitHub Copilot, Muse, and Antigravity when the runtime passes the variable to its hooks, an environment that sets `PSTACK_SESSION_HOOK=off` keeps the hook off whatever the sheet says.");
   });
 });
 
@@ -463,8 +498,8 @@ describe("lead lines", () => {
     for (const text of ["# X\n\nA.\n", "# X\n\nA."]) expect(stampLeadLine(text, "A.")).toBe(text);
   });
 
-  test("Codex, Copilot, Muse, and Antigravity stamp a preamble on their noted skills, and Pi, MiniMax Code, OpenCode 2, Kimi Code CLI, OMP, and Grok Build stamp none", () => {
-    expect(RUNTIMES.map((r) => r.name)).toEqual(["Codex", "Pi", "GitHub Copilot", "Muse", "MiniMax Code", "Antigravity", "OMP", "Kimi Code CLI", "Grok Build", "OpenCode 2"]);
+  test("Codex, Copilot, Muse, Antigravity, and Vibe stamp noted skill preambles; the other runtimes, including DSH, stamp none", () => {
+    expect(RUNTIMES.map((r) => r.name)).toEqual(["Codex", "Pi", "GitHub Copilot", "Muse", "MiniMax Code", "Antigravity", "OMP", "Kimi Code CLI", "Grok Build", "DeepSeek Harness", "OpenCode 2", "Vibe"]);
     expect(codex.preamble).toBe(
       "On Codex, read the [platform mapping](../poteto-mode/references/codex-tools.md), including its per-skill notes, before following this skill.",
     );
@@ -477,13 +512,17 @@ describe("lead lines", () => {
     expect(RUNTIMES.find((r) => r.name === "Antigravity").preamble).toBe(
       "On Antigravity, read the [platform mapping](../poteto-mode/references/agy-tools.md), including its per-skill notes, before following this skill.",
     );
+    expect(RUNTIMES.find((r) => r.name === "Vibe").preamble).toBe(
+      "On Vibe, read the [platform mapping](../poteto-mode/references/vibe-tools.md), including its per-skill notes, before following this skill.",
+    );
     expect(RUNTIMES.find((r) => r.name === "Kimi Code CLI").preamble).toBeNull();
     expect(pi.preamble).toBeNull();
     expect(RUNTIMES.find((r) => r.name === "MiniMax Code").preamble).toBeNull();
     expect(RUNTIMES.find((r) => r.name === "OpenCode 2").preamble).toBeNull();
     expect(RUNTIMES.find((r) => r.name === "OMP").preamble).toBeNull();
     expect(RUNTIMES.find((r) => r.name === "Grok Build").preamble).toBeNull();
-    expect([...leads.values()].flat().filter((line) => /(?:pi|minimax)-tools\.md/.test(line))).toEqual([]);
+    expect(RUNTIMES.find((r) => r.name === "DeepSeek Harness").preamble).toBeNull();
+    expect([...leads.values()].flat().filter((line) => /(?:pi|minimax|dsh)-tools\.md/.test(line))).toEqual([]);
   });
 
   test("poteto-mode's Platform Adaptation sentence points at every runtime's mapping in RUNTIMES order", () => {
@@ -520,6 +559,11 @@ describe("effort section", () => {
     expect(text).not.toContain("effort-<level>");
   });
 
+  test("Codex model and effort fields defer to the platform mapping's schema check", () => {
+    const text = effortSection(["low", "max"], "high");
+    expect(text).toContain("On Codex, pass `model` and `reasoning_effort` only as the platform mapping's schema check allows");
+  });
+
   test("session effort outside Claude Code defers to the platform mapping", () => {
     const text = effortSection(["low", "max"], "session");
     expect(text).toContain("On other runtimes, follow the platform mapping for `session`");
@@ -549,6 +593,21 @@ describe("plan, changes, apply", () => {
 
   test("the working tree is what the plan says", () => {
     expect(changes(repoRoot, plan(repoRoot))).toEqual([]);
+  });
+
+  test("a manifestless DSH runtime still gets mapping regions while both manifest loops skip it", () => {
+    const runtime = RUNTIMES.find((row) => row.name === "DeepSeek Harness");
+    expect(runtime.manifest).toBeUndefined();
+    expect(runtime.key).toBeUndefined();
+    const mapped = regions(models).find((region) => region.file === runtime.tools && region.name === "Model names section");
+    expect(mapped).toBeDefined();
+    const intended = plan(repoRoot);
+    expect(intended.files[runtime.tools]).toContain(runtime.modelNames(models));
+    expect(intended.files["plugins/pstack/skills/poteto-mode/SKILL.md"]).toContain("references/dsh-tools.md");
+    expect(Object.hasOwn(intended.files, "undefined")).toBe(false);
+    // plan() exercises VERSIONED_MANIFESTS; problems() exercises the separate
+    // packaging loop. Neither may attempt read(undefined) for a skills-only row.
+    expect(problems(repoRoot)).toEqual([]);
   });
 
   test("plan computes from the sources, repeats itself, and writes nothing", () => {
@@ -772,7 +831,9 @@ describe("plan, changes, apply", () => {
   test.each(RUNTIMES.map((runtime) => [runtime.name, runtime]))("a %s per-skill note for a skill that does not exist fails", (_, runtime) => {
     const root = repoCopy();
     const tools = join(root, runtime.tools);
-    writeFileSync(tools, readFileSync(tools, "utf8").replace(/^\| `why` \|/m, "| `gone` |"));
+    const markdown = readFileSync(tools, "utf8");
+    const [skill] = noteSkills(runtime, markdown);
+    writeFileSync(tools, markdown.replace(`| \`${skill}\` |`, "| `gone` |"));
     expect(() => loadLeadLines(root)).toThrow(`${runtime.tools}: per-skill note for "gone", which has no SKILL.md`);
   });
 

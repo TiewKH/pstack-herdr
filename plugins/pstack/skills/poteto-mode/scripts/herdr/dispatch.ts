@@ -11,7 +11,7 @@ import {
 import { connect, type Socket } from "node:net";
 import { constants, homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { ensureDependenciesInstalled } from "../bootstrap.ts";
+import { ensureDependenciesInstalled, loadCommander } from "../bootstrap.ts";
 import {
   CONFIG_HOMES,
   expandHome,
@@ -1630,7 +1630,7 @@ export function closeOnSignal(
 
 async function main(): Promise<void> {
   ensureDependenciesInstalled();
-  const { Command } = await import("commander");
+  const { Command } = await loadCommander();
   const program = new Command("herdr-dispatch")
     .description("Deterministic pstack delegation through Herdr")
     .option("--role <role>", "semantic pstack role")

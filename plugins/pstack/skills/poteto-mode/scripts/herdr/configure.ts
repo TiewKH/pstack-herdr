@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ensureDependenciesInstalled } from "../bootstrap.ts";
+import { ensureDependenciesInstalled, loadCommander } from "../bootstrap.ts";
 import {
   buildRoutes,
   expandHome,
@@ -21,7 +21,7 @@ interface Options {
 
 async function main(): Promise<void> {
   ensureDependenciesInstalled();
-  const { Command } = await import("commander");
+  const { Command } = await loadCommander();
   const program = new Command("configure-herdr")
     .description("Deterministically write pstack Herdr routes from JSON input")
     .requiredOption("--input <path>", "JSON setup input")
