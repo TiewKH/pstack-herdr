@@ -1,10 +1,13 @@
 import {
+  betweenJobsCheck,
   parseSuiteRead,
   suiteReadOf,
   unsettledSuiteChecks,
+  type SuiteCheckEntry,
 } from "./check-suites.ts";
 import { baseRefTargetOid, text } from "./landing.ts";
 import {
+  agentSuiteIds,
   mergeWorkflowRunChecks,
   resolveWorkflowRunChecks,
 } from "./workflow-runs.ts";
@@ -34,7 +37,7 @@ export const PR_FACTS_QUERY = `query PullRequestFacts($owner: String!, $repo: St
   }
 }`;
 export const PR_CHECK_ROLLUP_QUERY =
-  "\nquery PrCheckRollup($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 1) {\n        nodes {\n          commit {\n            statusCheckRollup {\n              contexts(first: 100, after: $after) {\n                pageInfo {\n                  hasNextPage\n                  endCursor\n                }\n                nodes {\n                  __typename\n                  ... on CheckRun {\n                    name\n                    status\n                    conclusion\n                    detailsUrl\n                  }\n                  ... on StatusContext {\n                    context\n                    state\n                    targetUrl\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
+  "\nquery PrCheckRollup($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 1) {\n        nodes {\n          commit {\n            statusCheckRollup {\n              contexts(first: 100, after: $after) {\n                pageInfo {\n                  hasNextPage\n                  endCursor\n                }\n                nodes {\n                  __typename\n                  ... on CheckRun {\n                    name\n                    status\n                    conclusion\n                    detailsUrl\n                    checkSuite {\n                      app {\n                        slug\n                      }\n                    }\n                  }\n                  ... on StatusContext {\n                    context\n                    state\n                    targetUrl\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
 
 interface CommandResult {
   readonly code: number;
@@ -373,6 +376,16 @@ export function mapRollupNode(value: unknown): T.Check | null {
       return { ...details, link, kind: "skipped", reportedState: conclusion };
     if (conclusion === "ACTION_REQUIRED")
       return gateOr("failed", { ...details, link }, conclusion);
+    const suite =
+      typeof object.checkSuite === "object" && object.checkSuite !== null
+        ? (object.checkSuite as Record<string, unknown>)
+        : null;
+    const app =
+      suite !== null && typeof suite.app === "object" && suite.app !== null
+        ? (suite.app as Record<string, unknown>)
+        : null;
+    if (conclusion === "CANCELLED" && app?.slug === "github-actions")
+      return { ...details, link, kind: "failed", reportedState: "CANCELLED" };
     return { ...details, link, kind: "failed", reportedState: "FAILURE" };
   }
   const state =
@@ -547,7 +560,10 @@ function graphqlArgs(
 }
 
 export class GhGitHubReader implements T.GitHubReader {
-  constructor(private readonly deadline: WatchDeadline) {}
+  constructor(
+    private readonly deadline: WatchDeadline,
+    private readonly now: () => number = Date.now
+  ) {}
   private run(argv: readonly [string, ...string[]]): Promise<CommandResult> {
     return run(argv, this.deadline);
   }
@@ -760,14 +776,41 @@ export class GhGitHubReader implements T.GitHubReader {
     const result = await this.slurp(
       `repos/${context.owner}/${context.repo}/commits/${head}/check-suites?per_page=100`
     );
-    const parsed = parseSuiteRead(
+    const read = parseSuiteRead(
       commandJson(result, "gh api check-suites"),
       head,
       checksRead,
       expectedApps
     );
+    const betweenJobs: SuiteCheckEntry[] = [];
+    for (const suite of read.runningActionsSuites) {
+      const path = `repos/${context.owner}/${context.repo}/check-suites/${suite.id}/check-runs?filter=latest&per_page=100`;
+      const check = betweenJobsCheck(
+        suite,
+        commandJson(
+          await this.slurp(path),
+          `gh api --paginate --slurp ${path}`
+        ),
+        this.now()
+      );
+      if (check !== null) betweenJobs.push({ suiteId: suite.id, check });
+    }
+    // gh does not list Copilot's code review, whose job starts queued.
+    let workflowPages =
+      betweenJobs.length > 0
+        ? await this.workflowRunPages(context, head)
+        : null;
+    const agents: ReadonlySet<number | null> =
+      workflowPages === null ? new Set() : agentSuiteIds(workflowPages, head);
+    const parsed = {
+      ...read,
+      entries: [
+        ...read.entries,
+        ...betweenJobs.filter((entry) => !agents.has(entry.suiteId)),
+      ],
+    };
     if (parsed.startupFailureSuites.length === 0) return suiteReadOf(parsed);
-    const workflowPages = await this.workflowRunPages(context, head);
+    workflowPages ??= await this.workflowRunPages(context, head);
     return mergeWorkflowRunChecks(
       parsed,
       resolveWorkflowRunChecks(workflowPages, parsed, head)

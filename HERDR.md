@@ -92,7 +92,7 @@ These workflows delegate through the dispatcher:
 
 - Feature, Bug fix, Refactoring, Perf issue, Hillclimb, Eval, Autonomous run.
 - How, Arena, Swarm, Interrogate, Thermos.
-- Automate me, Recall, No comments, Show me your work, Maintain verification skill.
+- Automate me, Recall, No comments, No prose, Show me your work, Maintain verification skill.
 - Autopilot-full, Autopilot-stack.
 
 Figure-it-out reaches Herdr through poteto-mode and the playbook it designs, and Architect through Arena. Why and Reflect start no worker. `tests/herdr-runtime.test.mjs` fails when a skill that mentions spawning, subagents, workers, or fan-out neither points at `herdr-tools.md` nor has a `noHerdrPointer` reason in the test, when such a reason goes stale, and when a skill or playbook grows its own Herdr branch.
@@ -100,6 +100,8 @@ Figure-it-out reaches Herdr through poteto-mode and the playbook it designs, and
 A Pi coordinator does not use the dispatcher. Inside the Herdr app, upstream's Pi extension runs each Pi agent as its own `hc` terminal when the Pi sheet has a `pi agent host: hc` line, with Pi's models and no `routes.yaml`; see [Agent hosts](docs/reference.md#agent-hosts).
 
 Panels such as arena runners and interrogate reviewers take their models from the role's profile pool, not from `pstack-models.md`. Dispatch one worker per seat with no `--model`, and `spread` spreads the seats across the pool.
+
+Upstream's `orca seats:` line adds Orca workers to an arena or interrogate panel only in an Orca terminal, and a Herdr pane is not one. Inside Herdr, put Codex on a panel by giving the `arena-candidate` or `reviewer` role a Codex profile in `routes.yaml`.
 
 ## Workflow safety
 
