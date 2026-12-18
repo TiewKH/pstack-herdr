@@ -22,6 +22,7 @@ const skills = [
   "show-me-your-work",
   "recall",
   "no-comments",
+  "no-prose",
   "thermos",
 ];
 const playbooks = [
@@ -57,7 +58,7 @@ if (!mapping.includes("`HERDR_ENV=1` or `HC_TERMINAL_ID` is set") || !mapping.in
 if (!mapping.includes("| `how` |") || !mapping.includes("| Feature / bug-fix")) {
   throw new Error("Herdr mapping is missing per-skill notes");
 }
-for (const skill of ["automate-me", "maintain-verification-skill", "show-me-your-work", "recall", "no-comments", "thermos"]) {
+for (const skill of ["automate-me", "maintain-verification-skill", "show-me-your-work", "recall", "no-comments", "no-prose", "thermos"]) {
   if (!mapping.includes("| `" + skill + "` |")) {
     throw new Error(`Herdr mapping is missing delegated skill note: ${skill}`);
   }
@@ -79,6 +80,7 @@ for (const skill of skills) {
 // so every new upstream skill that mentions delegation forces that decision.
 const noHerdrPointer = {
   architect: "names the next worker in a handoff; its design panel runs through arena, which points at the mapping",
+  "benchmark-checklist": "vets a perf number a subagent relayed; starts none",
   babysit: "says a subagent that opens a PR hands back to its parent; starts none",
   "figure-it-out": "fans out through poteto-mode, which it reads first and which points at the mapping",
   ketchup: "summarizes subagent reports; starts none",
