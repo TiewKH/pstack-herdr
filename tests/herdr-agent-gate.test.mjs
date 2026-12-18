@@ -1,6 +1,6 @@
 import { afterEach, test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,7 @@ afterEach(() => {
   for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-function fixture({ herdr = false, bun = false, bunInHome = false, dispatcher = true } = {}) {
+function fixture({ herdr = false, bun = false, bunInHome = false, dispatcher = true, turnCheck = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'pstack-herdr-gate-'));
   fixtures.push(root);
   const bin = join(root, 'bin');
@@ -26,18 +26,23 @@ function fixture({ herdr = false, bun = false, bunInHome = false, dispatcher = t
     chmodSync(path, 0o755);
   };
   if (herdr) stub(join(bin, 'herdr'));
-  if (bun) stub(join(bin, 'bun'));
+  if (turnCheck) {
+    // The turn check runs for real: the gate gets the bun running this test and the shipped checker.
+    symlinkSync(process.execPath, join(bin, 'bun'));
+    mkdirSync(join(plugin, 'hooks'));
+    copyFileSync(join(process.cwd(), 'plugins/pstack/hooks/herdr-agent-gate-turn.mjs'), join(plugin, 'hooks', 'herdr-agent-gate-turn.mjs'));
+  } else if (bun) stub(join(bin, 'bun'));
   if (bunInHome) {
     mkdirSync(join(home, '.bun', 'bin'), { recursive: true });
     stub(join(home, '.bun', 'bin', 'bun'));
   }
-  return { bin, home, plugin };
+  return { root, bin, home, plugin };
 }
 
-function run(env, { bin, home, plugin }) {
+function run(env, { bin, home, plugin }, input = { tool_name: 'Agent', tool_input: {} }) {
   const stdout = execFileSync('/bin/bash', [gate], {
     encoding: 'utf8',
-    input: '{"tool_name":"Agent","tool_input":{}}',
+    input: JSON.stringify(input),
     env: { PATH: bin, HOME: home, CLAUDE_PLUGIN_ROOT: plugin, ...env },
   });
   return stdout.trim() ? JSON.parse(stdout) : null;
@@ -134,4 +139,64 @@ test('a Herdr TUI pane inside a Herdr app terminal still needs the herdr binary'
   const out = run({ HERDR_ENV: '1', HC_TERMINAL_ID: 't7', HC_TERMINAL_SOCKET: '/tmp/hc.sock' }, fixture({ bun: true }));
   assert.equal(out.hookSpecificOutput, undefined);
   assert.match(out.systemMessage, /herdr.*not on PATH/i);
+});
+
+// Transcript entries in the shape Claude Code writes them.
+const prompt = (text) => ({ type: 'user', message: { role: 'user', content: text } });
+const skillCall = (skill) => ({
+  type: 'assistant',
+  message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Skill', input: { skill } }] },
+});
+const skillBody = { type: 'user', isMeta: true, message: { role: 'user', content: [{ type: 'text', text: 'Base directory for this skill: /x' }] } };
+const toolResult = {
+  type: 'user',
+  toolUseResult: {},
+  message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }] },
+};
+const notification = prompt('<task-notification> <task-id>b1</task-id> </task-notification>');
+
+function turn(entries, { subagent_type } = {}) {
+  const fx = fixture({ herdr: true, turnCheck: true });
+  const transcript = join(fx.root, 'transcript.jsonl');
+  writeFileSync(transcript, entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n');
+  return run({ HERDR_ENV: '1' }, fx, {
+    tool_name: 'Agent',
+    transcript_path: transcript,
+    tool_input: { prompt: 'p', ...(subagent_type ? { subagent_type } : {}) },
+  });
+}
+
+const denied = (out) => {
+  assert.equal(out?.hookSpecificOutput?.permissionDecision, 'deny');
+  assert.match(out.hookSpecificOutput.permissionDecisionReason, /with a pstack skill active this turn/);
+};
+
+test('a turn with no pstack skill keeps the native Agent tool', () => {
+  assert.equal(turn([prompt('find the flaky test'), skillCall('other-plugin:review'), toolResult]), null);
+});
+
+test('a pstack skill the model loaded this turn sends delegation through Herdr', () => {
+  denied(turn([prompt('fix the bug'), skillCall('pstack:poteto-mode'), skillBody, toolResult]));
+});
+
+test('a pstack skill the user typed this turn sends delegation through Herdr', () => {
+  denied(turn([prompt('<command-message>pstack:thermos</command-message> <command-name>/pstack:thermos</command-name>'), skillBody, toolResult]));
+});
+
+test('a background task notification does not end the pstack turn', () => {
+  denied(turn([prompt('fix the bug'), skillCall('pstack:swarm'), toolResult, notification, toolResult]));
+});
+
+test('a pstack skill from an earlier turn does not gate a later one', () => {
+  assert.equal(turn([prompt('fix the bug'), skillCall('pstack:poteto-mode'), toolResult, prompt('now explain the auth flow')]), null);
+});
+
+test('a pstack subagent type is gated even without a pstack skill this turn', () => {
+  denied(turn([prompt('review this')], { subagent_type: 'pstack:comment-sicko' }));
+});
+
+test('an unreadable transcript keeps the gate closed', () => {
+  const fx = fixture({ herdr: true, turnCheck: true });
+  const out = run({ HERDR_ENV: '1' }, fx, { tool_name: 'Agent', transcript_path: join(fx.root, 'missing.jsonl'), tool_input: {} });
+  denied(out);
 });

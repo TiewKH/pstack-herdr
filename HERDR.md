@@ -86,6 +86,8 @@ A dispatch or `--collect` stopped by SIGTERM, SIGINT, or SIGHUP kills and remove
 
 On Claude Code, a `PreToolUse` hook on `Agent` ([`herdr-agent-gate.sh`](plugins/pstack/hooks/herdr-agent-gate.sh)) denies native subagent calls while `HERDR_ENV=1` and both `herdr` and `bun` are available, or in a Herdr app terminal (`HC_TERMINAL_ID`) with `bun` and `HC_TERMINAL_SOCKET`, and returns the dispatcher command. When one is missing, it allows the call and names it. Outside Herdr it does nothing. `PSTACK_HERDR_ALLOW_NATIVE_AGENT=1` bypasses it.
 
+The gate applies per turn, only to pstack's own delegation. [`herdr-agent-gate-turn.mjs`](plugins/pstack/hooks/herdr-agent-gate-turn.mjs) reads the session transcript back to the user's last prompt and gates the call only when a pstack skill was loaded since then, either by the model's `Skill` call or by a `/pstack:` command, or when the call names a `pstack:` subagent type. Background task notifications, tool results, and compaction summaries do not start a turn. Any other `Agent` call, such as a subagent you ask for without pstack, stays native. A later turn that continues a pstack workflow without loading a skill again is not gated, though `herdr-tools.md` still tells the model to use the dispatcher there. If the transcript cannot be read, the gate stays closed.
+
 ## Delegation paths on Herdr
 
 These workflows delegate through the dispatcher:
