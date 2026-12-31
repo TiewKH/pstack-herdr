@@ -187,7 +187,7 @@ cd pstack-herdr
 node installer/bin/open-pstack.mjs --only agy
 ```
 
-This stages a copy of `plugins/pstack` without top-level `agents/` and installs the native Antigravity plugin bundle (`skills` and `SessionStart` routing hook) into `~/.gemini/config/plugins/pstack`. Antigravity bills plugin agents at the custom-agent rate ([antigravity-cli#1890](https://github.com/google-antigravity/antigravity-cli/issues/1890)), and [`agy-tools.md`](plugins/pstack/skills/poteto-mode/references/agy-tools.md) routes subagents through built-in `self` and `research` instead.
+This stages a copy of `plugins/pstack` without top-level `agents/` and installs the native Antigravity plugin bundle (`skills` and `SessionStart` routing hook) into `~/.gemini/config/plugins/pstack`. [`agy-tools.md`](plugins/pstack/skills/poteto-mode/references/agy-tools.md) runs pstack's own agents on Antigravity's built-in `self` and `research` instead of plugin agents.
 
 ### Vibe
 
@@ -268,7 +268,7 @@ A localized bug with a demonstrated cause can use the [focused-fix exception](pl
 | --- | --- |
 | pstack skills | decomposition, roles, worktree isolation, synthesis, review, verification |
 | [`herdr/dispatch.ts`](plugins/pstack/skills/poteto-mode/scripts/herdr/dispatch.ts) | pane creation, profile environment, CLI startup, prompt delivery, waiting, output reads, pane cleanup, delegation depth |
-| [`herdr-agent-gate.sh`](plugins/pstack/hooks/herdr-agent-gate.sh) | on Claude Code, denies the native `Agent` tool inside Herdr during a turn that loaded a pstack skill, and returns the dispatcher command; other turns keep native subagents |
+| [`herdr-agent-gate.sh`](plugins/pstack/hooks/herdr-agent-gate.sh) | on Claude Code, denies the native `Agent` tool inside Herdr and returns the dispatcher command |
 | Herdr | panes, agent status, visibility |
 | Claude Code, Codex | the delegated work |
 

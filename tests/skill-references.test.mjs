@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { agentSkills } from "../tools/generate.mjs";
+import { agentSkills } from "../tools/plugin-layout.mjs";
 import { markdownFiles } from "../tools/validate-skills.mjs";
 
 const skillsDir = fileURLToPath(new URL("../plugins/pstack/skills", import.meta.url));
@@ -15,7 +15,7 @@ const names = new Set(agentSkills(skillsDir).map((s) => s.name));
 const principles = new Set([...names].filter((n) => n.startsWith("principle-")));
 
 // Runtime built-ins, the Pi extension's /pstack-agents, and explanatory mentions of Cursor commands.
-const BUILT_IN_SLASH = new Set(["pstack-agents", "loop", "run", "verify", "command", "goal", "name", "compact", "clear", "hooks", "fleet", "add-dir", "resume", "model"]);
+const BUILT_IN_SLASH = new Set(["pstack-agents", "loop", "run", "verify", "command", "goal", "name", "compact", "clear", "hooks", "fleet", "add-dir", "resume", "model", "session-info"]);
 
 function references(text) {
   const found = [];

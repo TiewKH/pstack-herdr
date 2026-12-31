@@ -30,7 +30,7 @@ In the Herdr app:
 
 ## The Agent gate
 
-A `PreToolUse` hook on `Agent` (`herdr-agent-gate.sh` under the plugin hooks directory) enforces this mapping on Claude Code. With `HERDR_ENV=1`, and `herdr` and `bun` both found (`bun` on PATH or at `~/.bun/bin/bun`), it denies the call and returns the dispatcher command when the call belongs to a pstack workflow in this turn: a pstack skill was loaded since the user's last prompt, by a `Skill` call or a `/pstack:` command, or the call names a `pstack:` subagent type. Other `Agent` calls stay native. A pstack workflow that carries on into a later turn without loading a skill again still follows this mapping; the gate just stops enforcing it there. In a Herdr app terminal (`HC_TERMINAL_ID`) it needs `bun` and `HC_TERMINAL_SOCKET` instead of `herdr`. If one is missing it allows the call and says which. Outside Herdr it is silent. `PSTACK_HERDR_ALLOW_NATIVE_AGENT=1` bypasses it for a delegation the dispatcher cannot represent.
+A `PreToolUse` hook on `Agent` (`herdr-agent-gate.sh` under the plugin hooks directory) enforces this mapping on Claude Code. With `HERDR_ENV=1`, and `herdr` and `bun` both found (`bun` on PATH or at `~/.bun/bin/bun`), it denies the call and returns the dispatcher command. In a Herdr app terminal (`HC_TERMINAL_ID`) it needs `bun` and `HC_TERMINAL_SOCKET` instead of `herdr`. If one is missing it allows the call and says which. Outside Herdr it is silent. `PSTACK_HERDR_ALLOW_NATIVE_AGENT=1` bypasses it for a delegation the dispatcher cannot represent.
 
 ## Tool actions
 
@@ -108,7 +108,7 @@ The caller chooses `--cwd`. Read-only workers may share the current checkout. Co
 
 ## Worker environment
 
-A profile's `env` reaches the worker pane as `--env` flags, except a config home equal to the CLI's default (`CLAUDE_CONFIG_DIR=~/.claude`, `CODEX_HOME=~/.codex`), which the dispatcher drops unless the shell that started Herdr exports a different home for that variable. Claude Code keeps its onboarding state in `$CLAUDE_CONFIG_DIR/.claude.json` once the variable is set, so a worker given the default home boots into first-run onboarding and the prompt lands on a menu. A separately authenticated home such as `~/.claude-a` still passes through; complete its onboarding once by hand.
+A profile's `env` reaches the worker pane as `--env` flags, except a config home equal to the CLI's default (`CLAUDE_CONFIG_DIR=~/.claude`, `CODEX_HOME=~/.codex`), which the dispatcher drops unless the shell that started Herdr exports a different home for that variable. Claude Code keeps its onboarding state in a `.claude.json` file inside that home once `CLAUDE_CONFIG_DIR` is set, so a worker given the default home boots into first-run onboarding and the prompt lands on a menu. A separately authenticated home such as `~/.claude-a` still passes through; complete its onboarding once by hand.
 
 ## Codex workers that delegate
 
