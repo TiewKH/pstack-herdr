@@ -108,7 +108,7 @@ The caller chooses `--cwd`. Read-only workers may share the current checkout. Co
 
 ## Worker environment
 
-A profile's `env` reaches the worker pane as `--env` flags, except a config home equal to the CLI's default (`CLAUDE_CONFIG_DIR=~/.claude`, `CODEX_HOME=~/.codex`), which the dispatcher drops unless the shell that started Herdr exports a different home for that variable. Claude Code keeps its onboarding state in `$CLAUDE_CONFIG_DIR/.claude.json` once the variable is set, so a worker given the default home boots into first-run onboarding and the prompt lands on a menu. A separately authenticated home such as `~/.claude-a` still passes through; complete its onboarding once by hand.
+A profile's `env` reaches the worker pane as `--env` flags, except a config home equal to the CLI's default (`CLAUDE_CONFIG_DIR=~/.claude`, `CODEX_HOME=~/.codex`), which the dispatcher drops unless the shell that started Herdr exports a different home for that variable. Claude Code keeps its onboarding state in a `.claude.json` file inside that home once `CLAUDE_CONFIG_DIR` is set, so a worker given the default home boots into first-run onboarding and the prompt lands on a menu. A separately authenticated home such as `~/.claude-a` still passes through; complete its onboarding once by hand.
 
 ## Codex workers that delegate
 
